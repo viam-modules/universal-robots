@@ -4,6 +4,10 @@
 
 namespace {
 
+// Each reconnect attempt connects to each controller interface once; the
+// disconnected state's reconnect loop provides the retries.
+constexpr std::size_t k_attempt_once = 1;
+
 // PolyScope X (controller software 10.x) has no dashboard server on port
 // 29999; its dashboard is a REST API. The primary interface reports the
 // software version on every controller generation, so ask it which dashboard
@@ -15,7 +19,7 @@ namespace {
 DashboardClient::ClientPolicy detect_dashboard_policy(const std::string& host) {
     comm::INotifier notifier;
     primary_interface::PrimaryClient primary{host, notifier};
-    primary.start(1);
+    primary.start(k_attempt_once);
     const auto version = primary.getRobotVersion();
     if (!version) {
         throw std::runtime_error("failed to read the controller software version from host " + host);
@@ -146,9 +150,9 @@ std::unique_ptr<URArm::state_::arm_connection_> URArm::state_::state_disconnecte
     VIAM_RESOURCE_LOG(state.log_resource_, debug) << "While in state " << describe() << ", attempting to reconnect: detected "
                                                   << (is_polyscope_x ? "PolyScope X" : "PolyScope 5 / CB3") << " controller";
 
-    arm_connection->is_polyscope_x = is_polyscope_x;
     arm_connection->dashboard = std::make_unique<DashboardClient>(state.host_, dashboard_policy);
     if (is_polyscope_x) {
+        arm_connection->polyscope_x.emplace();
         // The PolyScope X client opens a new TCP connection for every request,
         // and requests run on the worker thread, so an unreachable controller
         // stalls the tick for the full connect timeout (URCL default 5s).
@@ -160,7 +164,7 @@ std::unique_ptr<URArm::state_::arm_connection_> URArm::state_::state_disconnecte
         VIAM_RESOURCE_LOG(state.log_resource_, debug)
             << "While in state " << describe() << ", attempting to reconnect: trying to connect to dashboard";
     }
-    if (!arm_connection->dashboard->connect(1)) {
+    if (!arm_connection->dashboard->connect(k_attempt_once)) {
         std::ostringstream buffer;
         buffer << "Failed trying to connect to UR " << (is_polyscope_x ? "PolyScope X Robot API" : "dashboard") << " on host "
                << state.host_;
@@ -177,13 +181,13 @@ std::unique_ptr<URArm::state_::arm_connection_> URArm::state_::state_disconnecte
     }
     // The dashboard reports the model in uppercase (e.g. "UR20"), while our
     // configured model carries the SDK name in lowercase. The PolyScope 5 /
-    // CB3 dashboard uses the coarser URCL category form ("UR5" covers both
+    // CB3 dashboard uses a coarser category form ("UR5" covers both
     // ur5e and ur7e); the PolyScope X Robot API has its own naming. Lower-case
     // the dashboard side and compare against the matching descriptor field.
     boost::algorithm::to_lower(actual_model_type);
 
     const auto& descriptor = state.configured_model_.descriptor();
-    const auto& expected_model_type = is_polyscope_x ? descriptor.polyscope_x_model : descriptor.urcl_category;
+    const auto& expected_model_type = is_polyscope_x ? descriptor.polyscope_x_model : descriptor.polyscope_five_category;
     if (expected_model_type != actual_model_type) {
         std::ostringstream buffer;
         buffer << "configured model type `" << state.configured_model_.sdk_name() << "` does not match connected arm `" << actual_model_type

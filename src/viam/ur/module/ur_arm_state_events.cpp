@@ -111,6 +111,30 @@ std::string_view URArm::state_::event_freedrive_ended_::describe() const {
     return name();
 }
 
+std::string_view URArm::state_::event_power_on_requested_::name() {
+    return "power_on_requested"sv;
+}
+
+std::string_view URArm::state_::event_power_on_requested_::describe() const {
+    return name();
+}
+
+std::string_view URArm::state_::event_brake_release_requested_::name() {
+    return "brake_release_requested"sv;
+}
+
+std::string_view URArm::state_::event_brake_release_requested_::describe() const {
+    return name();
+}
+
+std::string_view URArm::state_::event_robot_running_::name() {
+    return "robot_running"sv;
+}
+
+std::string_view URArm::state_::event_robot_running_::describe() const {
+    return name();
+}
+
 std::string_view URArm::state_::event_enter_freedrive_::name() {
     return "enter_freedrive"sv;
 }

@@ -19,16 +19,25 @@ std::optional<URArm::state_::event_variant_> URArm::state_::state_connected_::se
 }
 
 bool URArm::state_::state_connected_::is_in_remote_control() const {
-    if (!arm_conn_->is_polyscope_x) {
+    if (!arm_conn_->polyscope_x) {
         return arm_conn_->dashboard->commandIsInRemoteControl();
     }
+    constexpr auto k_check_period = std::chrono::milliseconds{100};
+    auto& last_check = arm_conn_->polyscope_x->last_remote_control_check;
     const auto now = std::chrono::steady_clock::now();
-    if (arm_conn_->remote_control_checked_at && (now - *arm_conn_->remote_control_checked_at) < k_polyscope_x_remote_control_check_period) {
-        return arm_conn_->remote_control_cached;
+    if (!last_check || (now - last_check->checked_at) >= k_check_period) {
+        last_check = arm_connection_::polyscope_x_state::remote_control_check{
+            .checked_at = now,
+            .in_remote_control = arm_conn_->dashboard->commandIsInRemoteControl(),
+        };
     }
-    arm_conn_->remote_control_cached = arm_conn_->dashboard->commandIsInRemoteControl();
-    arm_conn_->remote_control_checked_at = now;
-    return arm_conn_->remote_control_cached;
+    return last_check->in_remote_control;
+}
+
+bool URArm::state_::state_connected_::program_ready() const {
+    namespace urtde = urcl::rtde_interface;
+    return arm_conn_->robot_status_bits->test(static_cast<size_t>(urtde::UrRtdeRobotStatusBits::IS_PROGRAM_RUNNING)) &&
+           arm_conn_->driver->isReverseInterfaceConnected();
 }
 
 std::optional<URArm::state_::event_variant_> URArm::state_::state_connected_::recv_arm_data(state_& state) {

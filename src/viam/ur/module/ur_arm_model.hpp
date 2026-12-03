@@ -18,12 +18,15 @@
 
 struct UrModelDescriptor {
     std::string sdk_name;
-    std::string urcl_category;
+    // Lowercased model name reported by the PolyScope 5 / CB3 dashboard,
+    // which groups models by category (it reports a ur7e as "UR5").
+    std::string polyscope_five_category;
     // Lowercased model name reported by the PolyScope X Robot API, which
     // does not share the PolyScope 5 dashboard's grouping (it reports a
     // ur7e as "UR7", not "UR5").
     std::string polyscope_x_model;
-    std::vector<std::string> mesh_parts;
+    // Empty for models without shipped meshes.
+    std::vector<std::string> mesh_parts{};  // NOLINT(readability-redundant-member-init)
 
     // Returns the descriptor for an SDK model name. Throws
     // std::invalid_argument if the name is not registered.
